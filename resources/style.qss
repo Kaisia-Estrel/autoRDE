@@ -1,0 +1,10 @@
+FileDrop {
+  font-size: 32px;
+  padding: 1em;
+  margin: 1.5em;
+  outline: none;
+}
+
+FileDrop[dragActive="true"] {
+  border: 2px dashed white;
+}

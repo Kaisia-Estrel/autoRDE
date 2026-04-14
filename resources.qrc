@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>resources/style.qss</file>
+        <file>resources/color-picker.svg</file>
+        <file>resources/delete.svg</file>
+    </qresource>
+</RCC>
