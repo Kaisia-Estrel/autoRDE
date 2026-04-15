@@ -232,11 +232,11 @@ class MainWindow(QtWidgets.QWidget):
         status.addWidget(progress, 0, 0, 1, 1)
 
         status.addWidget(QtWidgets.QLabel("From:"), 0, 1, 1, 1)
-        fromInput = QtWidgets.QLineEdit()
+        fromInput = QtWidgets.QSpinBox()
         status.addWidget(fromInput, 0, 2, 1, 1)
 
         status.addWidget(QtWidgets.QLabel("To:"), 0, 3, 1, 1)
-        toInput = QtWidgets.QLineEdit()
+        toInput = QtWidgets.QSpinBox()
         status.addWidget(toInput, 0, 4, 1, 1)
 
         runButton = QtWidgets.QPushButton("&Run")

@@ -3,6 +3,8 @@ from openpyxl import Workbook, load_workbook
 from Cache import Cache
 from openpyxl.worksheet.worksheet import Worksheet
 from pathlib import Path
+from EditDialog import SheetErrors
+import re
 import Style
 
 
@@ -88,6 +90,27 @@ class ConfigurationDialog(QtWidgets.QDialog):
             self._selectedPicker.selectColumn(index.column())
             self.leaveSelectMode()
 
+    def setStart(self, start: int):
+        start -= 1
+        for col in range(self.model.columnCount()):
+            for row in range(start):
+                self.model.item(row, col).setForeground(
+                    QtGui.QBrush(QtGui.QColor("#90FFFFFF"))
+                )
+            for row in range(start, self.endInput.value()):
+                self.model.item(row, col).setData(None, QtCore.Qt.ForegroundRole)
+
+    def setEnd(self, end: int):
+        for col in range(self.model.columnCount()):
+            for row in range(self.startInput.value(), end):
+                self.model.item(row, col).setData(None, QtCore.Qt.ForegroundRole)
+            for row in range(end + 1, self.model.rowCount()):
+                self.model.item(row, col).setForeground(
+                    QtGui.QBrush(QtGui.QColor("#90FFFFFF"))
+                )
+
+    _src_worksheet: Worksheet
+
     def __init__(self, path: Path, src_worksheet: Worksheet, cache: Cache):
         super().__init__()
 
@@ -104,10 +127,10 @@ class ConfigurationDialog(QtWidgets.QDialog):
         self.setWindowTitle("Configure Table")
         self.setWindowModality(QtCore.Qt.ApplicationModal)
 
-        self.topLevel = QtWidgets.QGridLayout(self)
+        topLevel = QtWidgets.QGridLayout(self)
 
         self.previewTable = QtWidgets.QTableView()
-        self.topLevel.addWidget(self.previewTable, 0, 0, 1, 4)
+        topLevel.addWidget(self.previewTable, 0, 0, 1, 4)
         self.model = QtGui.QStandardItemModel()
         self.previewTable.setModel(self.model)
         columns = [toColNum(i) for i in range(1, src_worksheet.max_column + 1)]
@@ -119,22 +142,30 @@ class ConfigurationDialog(QtWidgets.QDialog):
         self.previewTable.entered.connect(self.tableHovered)
         self.previewTable.clicked.connect(self.tableClicked)
 
+        def formatSheetItem(x) -> str:
+            if isinstance(x, int):
+                return f"{x}.00"
+            elif isinstance(x, float):
+                return f"{x:.2f}"
+            else:
+                return x
+
         for row in src_worksheet.iter_rows():
             self.model.appendRow(
                 [
-                    QtGui.QStandardItem(str(row[i].value))
+                    QtGui.QStandardItem(formatSheetItem(row[i].value))
                     for i in range(src_worksheet.max_column)
                 ]
             )
 
-        self.topLevel.addWidget(
+        topLevel.addWidget(
             QtWidgets.QLabel("Select the proper column for each data entry"), 1, 0, 1, 4
         )
 
         self._registeredName = ColumnPicker(columns, Style.red)
         self._registeredName.setObjectName("registeredName")
-        self.topLevel.addWidget(QtWidgets.QLabel("Registered Name"), 2, 0, 1, 1)
-        self.topLevel.addWidget(self._registeredName, 3, 0, 1, 1)
+        topLevel.addWidget(QtWidgets.QLabel("Registered Name"), 2, 0, 1, 1)
+        topLevel.addWidget(self._registeredName, 3, 0, 1, 1)
         self._registeredName.columnSelected.connect(self.recolorColumn)
         self._registeredName.selectorMode.connect(
             lambda: self.enterSelectMode(self._registeredName)
@@ -142,26 +173,38 @@ class ConfigurationDialog(QtWidgets.QDialog):
 
         self._tin = ColumnPicker(columns, Style.orange)
         self._tin.setObjectName("tin")
-        self.topLevel.addWidget(QtWidgets.QLabel("TIN"), 2, 1, 1, 1)
-        self.topLevel.addWidget(self._tin, 3, 1, 1, 1)
+        topLevel.addWidget(QtWidgets.QLabel("TIN"), 2, 1, 1, 1)
+        topLevel.addWidget(self._tin, 3, 1, 1, 1)
         self._tin.columnSelected.connect(self.recolorColumn)
         self._tin.selectorMode.connect(lambda: self.enterSelectMode(self._tin))
 
         self._address = ColumnPicker(columns, Style.yellow)
         self._address.setObjectName("address")
-        self.topLevel.addWidget(QtWidgets.QLabel("Address"), 2, 2, 1, 1)
-        self.topLevel.addWidget(self._address, 3, 2, 1, 1)
+        topLevel.addWidget(QtWidgets.QLabel("Address"), 2, 2, 1, 1)
+        topLevel.addWidget(self._address, 3, 2, 1, 1)
         self._address.columnSelected.connect(self.recolorColumn)
         self._address.selectorMode.connect(lambda: self.enterSelectMode(self._address))
 
         self._grossTaxable = ColumnPicker(columns, Style.green)
         self._grossTaxable.setObjectName("grossTaxable")
-        self.topLevel.addWidget(QtWidgets.QLabel("Gross Taxable"), 2, 3, 1, 1)
-        self.topLevel.addWidget(self._grossTaxable, 3, 3, 1, 1)
+        topLevel.addWidget(QtWidgets.QLabel("Gross Taxable"), 2, 3, 1, 1)
+        topLevel.addWidget(self._grossTaxable, 3, 3, 1, 1)
         self._grossTaxable.columnSelected.connect(self.recolorColumn)
         self._grossTaxable.selectorMode.connect(
             lambda: self.enterSelectMode(self._grossTaxable)
         )
+
+        topLevel.addWidget(QtWidgets.QLabel("Start:"), 4, 0, 1, 1)
+        self.startInput = QtWidgets.QSpinBox()
+        self.startInput.setRange(1, self.model.rowCount())
+        self.startInput.valueChanged.connect(self.setStart)
+        topLevel.addWidget(self.startInput, 4, 1, 1, 1)
+        topLevel.addWidget(QtWidgets.QLabel("End:"), 4, 2, 1, 1)
+        self.endInput = QtWidgets.QSpinBox()
+        self.endInput.setValue(self.model.rowCount())
+        self.endInput.setRange(1, self.model.rowCount())
+        self.endInput.valueChanged.connect(self.setEnd)
+        topLevel.addWidget(self.endInput, 4, 3, 1, 1)
 
         buttons = QtWidgets.QHBoxLayout()
         cancel = QtWidgets.QPushButton("&Cancel")
@@ -170,7 +213,57 @@ class ConfigurationDialog(QtWidgets.QDialog):
         done.clicked.connect(self.saveConfiguration)
         buttons.addWidget(cancel)
         buttons.addWidget(done)
-        self.topLevel.addLayout(buttons, 4, 0, 1, 4)
+        topLevel.addLayout(buttons, 5, 0, 1, 4)
+
+    def _createSheet(self):
+        invalidRows = []
+        dest_worksheet = Worksheet()
+        reg_name_i = self._registeredName.currentIndex
+        tin_i = self._tin.currentIndex
+        address_i = self._address.currentIndex
+        gross_tax_i = self._grossTaxable.currentIndex
+
+        text_regex = re.compile(r"[a-zA-Z0-9 ]+")
+        tin_regex = re.compile(r"\d\d\d-\d\d\d-\d\d\d")
+
+        for row in self._src_worksheet.iter_rows():
+            errors = []
+            if row[reg_name_i].value is None:
+                errors.append((SheetErrors.EMPTY, reg_name_i))
+            elif not isinstance(row[reg_name_i].value, str):
+                errors.append((SheetErrors.WRONGTYPE, reg_name_i))
+            else:
+                if len(row[reg_name_i].value) > 40:
+                    errors.append((SheetErrors.TOOLONG, reg_name_i))
+                if text_regex.fullmatch(row[reg_name_i].value) is None:
+                    errors.append((SheetErrors.INVALID, reg_name_i))
+
+            if row[tin_i].value is None:
+                errors.append(SheetErrors.EMPTY)
+            elif not isinstance(row[tin_i].value, str):
+                errors.append(SheetErrors.WRONGTYPE)
+            else:
+                if tin_regex.match(row[tin_i].value) is None:
+                    errors.append(SheetErrors.INVALID)
+
+            if row[address_i].value is None:
+                errors.append((SheetErrors.EMPTY, address_i))
+            elif not isinstance(row[address_i].value, str):
+                errors.append((SheetErrors.WRONGTYPE, address_i))
+            else:
+                if len(row[address_i].value) > 80:
+                    errors.append((SheetErrors.TOOLONG, address_i))
+                if text_regex.fullmatch(row[address_i].value) is None:
+                    errors.append((SheetErrors.INVALID, address_i))
+
+            if row[gross_tax_i].value is None:
+                errors.append(SheetErrors.EMPTY)
+            elif not isinstance(row[gross_tax_i].value, float) and not isinstance(
+                row[gross_tax_i].value, int
+            ):
+                errors.append(SheetErrors.WRONGTYPE)
+        if len(errors) > 0:
+            SheetErrors.append((row[0].row, errors))
 
     def saveConfiguration(self):
         if self._registeredName.currentIndex is None:
@@ -197,7 +290,7 @@ class ConfigurationDialog(QtWidgets.QDialog):
             msgBox.setText("Select a column for Gross Taxable")
             msgBox.exec()
             return
-        print("WHAT")
+        sheet = self._createSheet()
 
     def closeEvent(self, event):
         self.leaveSelectMode()
