@@ -8,3 +8,26 @@ FileDrop {
 FileDrop[dragActive="true"] {
   border: 2px dashed white;
 }
+
+ColumnPicker QComboBox {
+  border: 2px solid;
+}
+
+ColumnPicker#registeredName QComboBox {
+  border-color: #ff3b3e;
+}
+ColumnPicker#registeredName QComboBox::down-arrow {
+  color: #ff3b3e;
+}
+
+ColumnPicker#tin QComboBox {
+  border-color: #ff8c2c;
+}
+
+ColumnPicker#address QComboBox {
+  border-color: #ffcb00;
+}
+
+ColumnPicker#grossTaxable QComboBox {
+  border-color: #37c659;
+}
