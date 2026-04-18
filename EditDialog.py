@@ -43,7 +43,8 @@ class EditDialog(QtWidgets.QDialog):
             rows = [QtGui.QStandardItem(formatSheetItem(x.value)) for x in sheet[row]]
             for err, col in errs:
                 rows[col].setBackground(QtGui.QColor(Style.red))
-                rows[col].setToolTip(str(err))
+                print(len(rows[col].toolTip))
+                # rows[col].setToolTip(str(err))
             self.model.appendRow(rows)
             vertical_labels.append(str(row))
         self.model.setVerticalHeaderLabels(vertical_labels)
