@@ -1,11 +1,24 @@
 from PySide6 import QtWidgets, QtCore, QtGui
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from Cache import Cache
 from openpyxl.worksheet.worksheet import Worksheet
 from pathlib import Path
-from EditDialog import SheetErrors
+from EditDialog import EditDialog, SheetError
 import re
 import Style
+from Utils import formatSheetItem, errorCheckColumns
+
+
+def splitAddress(addr: str) -> tuple[str, str]:
+    if addr is None:
+        return None, None
+    if not isinstance(addr, str):
+        return addr, None
+    if "," in addr:
+        return addr.split(",")[:2]
+    words = addr.split()
+    addr_length = len(words) // 2
+    return " ".join(words[:addr_length]), " ".join(words[addr_length:])
 
 
 class ColumnPicker(QtWidgets.QWidget):
@@ -69,6 +82,9 @@ class ConfigurationDialog(QtWidgets.QDialog):
     _selectedPicker: ColumnPicker
 
     def enterSelectMode(self, picker: ColumnPicker):
+        if self._inSelectMode:
+            self.leaveSelectMode()
+            return
         self._inSelectMode = True
         QtWidgets.QApplication.setOverrideCursor(
             QtGui.QCursor(QtGui.QPixmap(":resources/color-picker.svg"))
@@ -113,6 +129,9 @@ class ConfigurationDialog(QtWidgets.QDialog):
 
     def __init__(self, path: Path, src_worksheet: Worksheet, cache: Cache):
         super().__init__()
+        self._path = path
+        self._src_worksheet = src_worksheet
+        self._cache = cache
 
         def toColNum(col: int) -> str:
             out = ""
@@ -139,16 +158,9 @@ class ConfigurationDialog(QtWidgets.QDialog):
 
         self.previewTable.setMouseTracking(True)
         self.previewTable.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
+        self.previewTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.previewTable.entered.connect(self.tableHovered)
         self.previewTable.clicked.connect(self.tableClicked)
-
-        def formatSheetItem(x) -> str:
-            if isinstance(x, int):
-                return f"{x}.00"
-            elif isinstance(x, float):
-                return f"{x:.2f}"
-            else:
-                return x
 
         for row in src_worksheet.iter_rows():
             self.model.appendRow(
@@ -217,53 +229,36 @@ class ConfigurationDialog(QtWidgets.QDialog):
 
     def _createSheet(self):
         invalidRows = []
-        dest_worksheet = Worksheet()
+        dest_worksheet = Worksheet(Workbook())
         reg_name_i = self._registeredName.currentIndex
         tin_i = self._tin.currentIndex
         address_i = self._address.currentIndex
         gross_tax_i = self._grossTaxable.currentIndex
 
-        text_regex = re.compile(r"[a-zA-Z0-9 ]+")
-        tin_regex = re.compile(r"\d\d\d-\d\d\d-\d\d\d")
+        for row in self._src_worksheet.iter_rows(
+            min_row=self.startInput.value(), max_row=self.endInput.value()
+        ):
+            reg_name = row[reg_name_i].value
+            tin = row[tin_i].value
+            addr_1, addr_2 = splitAddress(row[address_i].value)
+            gross_tax = row[gross_tax_i].value
 
-        for row in self._src_worksheet.iter_rows():
-            errors = []
-            if row[reg_name_i].value is None:
-                errors.append((SheetErrors.EMPTY, reg_name_i))
-            elif not isinstance(row[reg_name_i].value, str):
-                errors.append((SheetErrors.WRONGTYPE, reg_name_i))
-            else:
-                if len(row[reg_name_i].value) > 40:
-                    errors.append((SheetErrors.TOOLONG, reg_name_i))
-                if text_regex.fullmatch(row[reg_name_i].value) is None:
-                    errors.append((SheetErrors.INVALID, reg_name_i))
+            errors = errorCheckColumns(reg_name, tin, gross_tax, addr_1, addr_2)
 
-            if row[tin_i].value is None:
-                errors.append(SheetErrors.EMPTY)
-            elif not isinstance(row[tin_i].value, str):
-                errors.append(SheetErrors.WRONGTYPE)
-            else:
-                if tin_regex.match(row[tin_i].value) is None:
-                    errors.append(SheetErrors.INVALID)
+            dest_worksheet.append(
+                [
+                    reg_name,
+                    tin,
+                    gross_tax,
+                    addr_1,
+                    addr_2,
+                ]
+            )
 
-            if row[address_i].value is None:
-                errors.append((SheetErrors.EMPTY, address_i))
-            elif not isinstance(row[address_i].value, str):
-                errors.append((SheetErrors.WRONGTYPE, address_i))
-            else:
-                if len(row[address_i].value) > 80:
-                    errors.append((SheetErrors.TOOLONG, address_i))
-                if text_regex.fullmatch(row[address_i].value) is None:
-                    errors.append((SheetErrors.INVALID, address_i))
+            if len(errors) > 0:
+                invalidRows.append((dest_worksheet.max_row, errors))
 
-            if row[gross_tax_i].value is None:
-                errors.append(SheetErrors.EMPTY)
-            elif not isinstance(row[gross_tax_i].value, float) and not isinstance(
-                row[gross_tax_i].value, int
-            ):
-                errors.append(SheetErrors.WRONGTYPE)
-        if len(errors) > 0:
-            SheetErrors.append((row[0].row, errors))
+        return (invalidRows, dest_worksheet)
 
     def saveConfiguration(self):
         if self._registeredName.currentIndex is None:
@@ -290,7 +285,13 @@ class ConfigurationDialog(QtWidgets.QDialog):
             msgBox.setText("Select a column for Gross Taxable")
             msgBox.exec()
             return
-        sheet = self._createSheet()
+
+        sheetErrors, sheet = self._createSheet()
+        if len(sheetErrors) > 0:
+            editBox = EditDialog(sheetErrors, sheet, self._cache)
+            editBox.exec()
+        else:
+            self._cache.addToCache(self._path, sheet)
 
     def closeEvent(self, event):
         self.leaveSelectMode()

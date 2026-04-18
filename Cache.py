@@ -35,6 +35,16 @@ class Cache:
         except FileNotFoundError:
             return None
 
+    # Returns none if file is not in cache or is otherwise not readable
+    def getWorkbookFromCache(self, file: Path) -> Workbook | None:
+        try:
+            workbook = load_workbook(
+                self._cache_location / sanitize_filename(str(file))
+            )
+            return workbook
+        except FileNotFoundError:
+            return None
+
     def cacheAge(self, file: Path) -> float | None:
         return (self._cache_location / sanitize_filename(str(file))).stat().st_mtime
 
