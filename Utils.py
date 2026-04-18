@@ -61,3 +61,5 @@ def errorCheckColumns(reg_name, tin, gross_tax, addr_1, addr_2):
         errors.append((SheetError.EMPTY, true_i(gross_tax)))
     if not (isinstance(gross_tax, int) or isinstance(gross_tax, float)):
         errors.append((SheetError.WRONGTYPE, true_i(gross_tax)))
+
+    return errors
