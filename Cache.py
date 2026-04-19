@@ -54,7 +54,7 @@ class Cache:
             cached_file_loc = self._cache_location / filename
             wb = load_workbook(cached_file_loc)
             if src_ws.title in wb.sheetnames:
-                wb.remove(src_ws)
+                del wb[src_ws.title]
             dest_ws = wb.create_sheet(src_ws.title)
             for row in src_ws.iter_rows():
                 for cell in row:

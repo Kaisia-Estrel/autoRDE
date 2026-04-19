@@ -3,10 +3,9 @@ from openpyxl import Workbook
 from Cache import Cache
 from openpyxl.worksheet.worksheet import Worksheet
 from pathlib import Path
-from EditDialog import EditDialog, SheetError
-import re
+from EditDialog import EditDialog
 import Style
-from Utils import formatSheetItem, errorCheckColumns
+from Utils import formatSheetItem, errorCheckColumns, toColNum
 
 
 def splitAddress(addr: str) -> tuple[str, str]:
@@ -133,15 +132,6 @@ class ConfigurationDialog(QtWidgets.QDialog):
         self._src_worksheet = src_worksheet
         self._cache = cache
 
-        def toColNum(col: int) -> str:
-            out = ""
-
-            while col > 0:
-                rem = col % 26
-                out = chr(rem + ord("A") - 1) + out
-                col = col // 26
-            return out
-
         self._inSelectMode = False
         self.setWindowTitle("Configure Table")
         self.setWindowModality(QtCore.Qt.ApplicationModal)
@@ -228,13 +218,13 @@ class ConfigurationDialog(QtWidgets.QDialog):
         topLevel.addLayout(buttons, 5, 0, 1, 4)
 
     def _createSheet(self):
-        invalidRows = []
         dest_worksheet = Worksheet(Workbook())
         reg_name_i = self._registeredName.currentIndex
         tin_i = self._tin.currentIndex
         address_i = self._address.currentIndex
         gross_tax_i = self._grossTaxable.currentIndex
 
+        invalid_rows = {}
         for row in self._src_worksheet.iter_rows(
             min_row=self.startInput.value(), max_row=self.endInput.value()
         ):
@@ -256,11 +246,12 @@ class ConfigurationDialog(QtWidgets.QDialog):
             )
 
             if len(errors) > 0:
-                invalidRows.append((dest_worksheet.max_row, errors))
+                invalid_rows[dest_worksheet.max_row] = errors
 
-        return (invalidRows, dest_worksheet)
+        return (invalid_rows, dest_worksheet)
 
     def saveConfiguration(self):
+        self.leaveSelectMode()
         if self._registeredName.currentIndex is None:
             msgBox = QtWidgets.QMessageBox()
             msgBox.setIcon(QtWidgets.QMessageBox.Warning)
@@ -286,12 +277,15 @@ class ConfigurationDialog(QtWidgets.QDialog):
             msgBox.exec()
             return
 
-        sheetErrors, sheet = self._createSheet()
-        if len(sheetErrors) > 0:
-            editBox = EditDialog(sheetErrors, sheet, self._cache)
-            editBox.exec()
+        sheet_errors, sheet = self._createSheet()
+        if len(sheet_errors) > 0:
+            editBox = EditDialog(sheet_errors, sheet, self._cache)
+            if editBox.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+                self._cache.addToCache(self._path, sheet)
+                self.close()
         else:
             self._cache.addToCache(self._path, sheet)
+            self.close()
 
     def closeEvent(self, event):
         self.leaveSelectMode()
